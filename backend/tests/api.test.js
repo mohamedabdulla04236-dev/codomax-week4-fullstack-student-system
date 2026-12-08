@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import app from "../src/app.js";
-import { closePool, getPool, initDatabase } from "../src/config/db.js";
+import { closePool, dbExecute, initDatabase } from "../src/config/db.js";
 
 let server;
 let baseUrl;
@@ -10,7 +10,7 @@ let createdId;
 describe("Week 4 Full Stack Backend API (MySQL)", () => {
   before(async () => {
     await initDatabase();
-    await getPool().query("DELETE FROM students WHERE roll_number LIKE 'FS-TEST-%'");
+    await dbExecute("DELETE FROM students WHERE roll_number LIKE 'FS-TEST-%'");
 
     await new Promise((resolve) => {
       server = app.listen(0, "127.0.0.1", () => {
@@ -21,7 +21,7 @@ describe("Week 4 Full Stack Backend API (MySQL)", () => {
   });
 
   after(async () => {
-    await getPool().query("DELETE FROM students WHERE roll_number LIKE 'FS-TEST-%'");
+    await dbExecute("DELETE FROM students WHERE roll_number LIKE 'FS-TEST-%'");
     await closePool();
     if (server) {
       await new Promise((resolve) => server.close(resolve));

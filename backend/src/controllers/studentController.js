@@ -1,4 +1,4 @@
-import { getPool } from "../config/db.js";
+import { dbExecute, dbSelect, isDuplicateError } from "../config/db.js";
 import { mapStudentRow, validateStudentPayload } from "../utils/studentValidator.js";
 
 const ORDER_BY_MAP = {
@@ -9,7 +9,7 @@ const ORDER_BY_MAP = {
 
 export async function healthCheck(_req, res, next) {
   try {
-    await getPool().query("SELECT 1 AS ok");
+    await dbSelect("SELECT 1 AS ok");
     res.json({
       status: "ok",
       database: "connected",
@@ -36,15 +36,15 @@ export async function listStudents(req, res, next) {
     }
 
     if (q) {
-      const like = `%${q}%`;
+      const like = `%${q.toLowerCase()}%`;
       conditions.push(
-        "(roll_number LIKE ? OR full_name LIKE ? OR email LIKE ? OR phone LIKE ? OR department LIKE ?)"
+        "(LOWER(roll_number) LIKE ? OR LOWER(full_name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(phone) LIKE ? OR LOWER(department) LIKE ?)"
       );
       params.push(like, like, like, like, like);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-    const [rows] = await getPool().query(
+    const rows = await dbSelect(
       `SELECT id, roll_number, full_name, email, phone, department, academic_year, gpa, created_at, updated_at
        FROM students
        ${whereClause}
@@ -52,8 +52,8 @@ export async function listStudents(req, res, next) {
       params
     );
 
-    const [statsRows] = await getPool().query(
-      "SELECT COUNT(*) AS total, COUNT(DISTINCT department) AS departments, ROUND(AVG(gpa), 2) AS avgGpa FROM students"
+    const statsRows = await dbSelect(
+      "SELECT COUNT(*) AS total, COUNT(DISTINCT department) AS departments, ROUND(AVG(gpa), 2) AS avg_gpa FROM students"
     );
 
     res.json({
@@ -61,7 +61,10 @@ export async function listStudents(req, res, next) {
       stats: {
         total: Number(statsRows[0]?.total || 0),
         departments: Number(statsRows[0]?.departments || 0),
-        avgGpa: statsRows[0]?.avgGpa === null ? null : Number(statsRows[0].avgGpa),
+        avgGpa:
+          statsRows[0]?.avg_gpa === null || statsRows[0]?.avg_gpa === undefined
+            ? null
+            : Number(statsRows[0].avg_gpa),
       },
       students: rows.map(mapStudentRow),
     });
@@ -77,7 +80,7 @@ export async function getStudentById(req, res, next) {
       return res.status(400).json({ error: "Invalid student ID." });
     }
 
-    const [rows] = await getPool().query(
+    const rows = await dbSelect(
       `SELECT id, roll_number, full_name, email, phone, department, academic_year, gpa, created_at, updated_at
        FROM students
        WHERE id = ?`,
@@ -105,15 +108,15 @@ export async function createStudent(req, res, next) {
     }
 
     const { rollNumber, fullName, email, phone, department, year, gpa } = validation.data;
-    const pool = getPool();
 
-    const [result] = await pool.query(
+    const result = await dbExecute(
       `INSERT INTO students (roll_number, full_name, email, phone, department, academic_year, gpa)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [rollNumber, fullName, email, phone, department, year, gpa]
+      [rollNumber, fullName, email, phone, department, year, gpa],
+      { returningId: true }
     );
 
-    const [rows] = await pool.query(
+    const rows = await dbSelect(
       `SELECT id, roll_number, full_name, email, phone, department, academic_year, gpa, created_at, updated_at
        FROM students
        WHERE id = ?`,
@@ -125,7 +128,7 @@ export async function createStudent(req, res, next) {
       student: mapStudentRow(rows[0]),
     });
   } catch (err) {
-    if (err.code === "ER_DUP_ENTRY") {
+    if (isDuplicateError(err)) {
       return res.status(409).json({
         error: "A student with this roll number or email already exists.",
       });
@@ -150,11 +153,10 @@ export async function updateStudent(req, res, next) {
     }
 
     const { rollNumber, fullName, email, phone, department, year, gpa } = validation.data;
-    const pool = getPool();
 
-    const [result] = await pool.query(
+    const result = await dbExecute(
       `UPDATE students
-       SET roll_number = ?, full_name = ?, email = ?, phone = ?, department = ?, academic_year = ?, gpa = ?
+       SET roll_number = ?, full_name = ?, email = ?, phone = ?, department = ?, academic_year = ?, gpa = ?, updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
       [rollNumber, fullName, email, phone, department, year, gpa, id]
     );
@@ -163,7 +165,7 @@ export async function updateStudent(req, res, next) {
       return res.status(404).json({ error: "Student not found." });
     }
 
-    const [rows] = await pool.query(
+    const rows = await dbSelect(
       `SELECT id, roll_number, full_name, email, phone, department, academic_year, gpa, created_at, updated_at
        FROM students
        WHERE id = ?`,
@@ -175,7 +177,7 @@ export async function updateStudent(req, res, next) {
       student: mapStudentRow(rows[0]),
     });
   } catch (err) {
-    if (err.code === "ER_DUP_ENTRY") {
+    if (isDuplicateError(err)) {
       return res.status(409).json({
         error: "Another student already uses that roll number or email.",
       });
@@ -191,7 +193,7 @@ export async function deleteStudent(req, res, next) {
       return res.status(400).json({ error: "Invalid student ID." });
     }
 
-    const [result] = await getPool().query("DELETE FROM students WHERE id = ?", [id]);
+    const result = await dbExecute("DELETE FROM students WHERE id = ?", [id]);
     if (result.affectedRows === 0) {
       return res.status(404).json({ error: "Student not found." });
     }

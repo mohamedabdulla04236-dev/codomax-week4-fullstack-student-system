@@ -8,7 +8,7 @@ export default function Header({ stats, dbConnected }) {
           <div className="badge-row">
             <span className="eyebrow">Module 04 · Full Stack System</span>
             <span className={`db-pill ${dbConnected ? "ok" : "warn"}`}>
-              {dbConnected ? "MySQL Connected" : "Checking Backend..."}
+              {dbConnected ? "Database Connected" : "Checking Backend..."}
             </span>
           </div>
           <h1>Student Management System</h1>
