@@ -18,6 +18,9 @@ function getConnectionConfig(includeDatabase = true) {
     connectionLimit: 10,
     queueLimit: 0,
   };
+  if (process.env.DB_SSL === "true") {
+    config.ssl = { rejectUnauthorized: false };
+  }
   if (includeDatabase) {
     config.database = DB_NAME;
   }
